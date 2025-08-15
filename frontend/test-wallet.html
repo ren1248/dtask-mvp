@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wallet Connection Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        .info { background-color: #d1ecf1; color: #0c5460; }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin: 5px;
+        }
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        #address {
+            font-family: monospace;
+            word-break: break-all;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Wallet Connection Test</h1>
+    
+    <div id="status" class="status info">
+        Ready to test wallet connection
+    </div>
+    
+    <button id="connectBtn">Connect Wallet</button>
+    <button id="disconnectBtn" disabled>Disconnect</button>
+    
+    <div id="address"></div>
+    
+    <div id="networkInfo"></div>
+    
+    <script type="module">
+        import { ethers } from 'https://cdn.ethers.io/lib/ethers-6.15.0.esm.min.js';
+        
+        let provider, signer;
+        const statusDiv = document.getElementById('status');
+        const connectBtn = document.getElementById('connectBtn');
+        const disconnectBtn = document.getElementById('disconnectBtn');
+        const addressDiv = document.getElementById('address');
+        const networkInfoDiv = document.getElementById('networkInfo');
+        
+        function updateStatus(message, type = 'info') {
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+        }
+        
+        function updateAddress(address) {
+            if (address) {
+                addressDiv.innerHTML = `<strong>Connected Address:</strong><br>${address}`;
+            } else {
+                addressDiv.innerHTML = '';
+            }
+        }
+        
+        function updateNetworkInfo(network) {
+            if (network) {
+                networkInfoDiv.innerHTML = `
+                    <strong>Network Info:</strong><br>
+                    Chain ID: ${network.chainId}<br>
+                    Name: ${network.name}
+                `;
+            } else {
+                networkInfoDiv.innerHTML = '';
+            }
+        }
+        
+        connectBtn.onclick = async () => {
+            try {
+                updateStatus('Checking for MetaMask...', 'info');
+                
+                if (!window.ethereum) {
+                    updateStatus('MetaMask not found! Please install MetaMask extension.', 'error');
+                    return;
+                }
+                
+                updateStatus('Requesting account access...', 'info');
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                
+                if (accounts.length === 0) {
+                    updateStatus('No accounts found. Please connect your wallet.', 'error');
+                    return;
+                }
+                
+                updateStatus('Creating provider and signer...', 'info');
+                provider = new ethers.BrowserProvider(window.ethereum);
+                signer = await provider.getSigner();
+                
+                updateStatus('Checking network...', 'info');
+                const network = await provider.getNetwork();
+                
+                if (network.chainId !== 11155111n) {
+                    updateStatus(`Wrong network! Please connect to Sepolia testnet (Chain ID: 11155111). Current: ${network.chainId}`, 'error');
+                    return;
+                }
+                
+                const address = await signer.getAddress();
+                updateStatus(`Wallet connected successfully! Address: ${address}`, 'success');
+                updateAddress(address);
+                updateNetworkInfo(network);
+                
+                connectBtn.disabled = true;
+                disconnectBtn.disabled = false;
+                
+                console.log('Wallet connected successfully:', address);
+                console.log('Network:', network);
+                
+            } catch (error) {
+                console.error('Error connecting wallet:', error);
+                updateStatus(`Failed to connect wallet: ${error.message}`, 'error');
+            }
+        };
+        
+        disconnectBtn.onclick = () => {
+            provider = null;
+            signer = null;
+            updateStatus('Wallet disconnected', 'info');
+            updateAddress(null);
+            updateNetworkInfo(null);
+            connectBtn.disabled = false;
+            disconnectBtn.disabled = true;
+        };
+        
+        // Listen for account changes
+        if (window.ethereum) {
+            window.ethereum.on('accountsChanged', (accounts) => {
+                if (accounts.length === 0) {
+                    updateStatus('Wallet disconnected', 'info');
+                    updateAddress(null);
+                    updateNetworkInfo(null);
+                    connectBtn.disabled = false;
+                    disconnectBtn.disabled = true;
+                }
+            });
+            
+            window.ethereum.on('chainChanged', (chainId) => {
+                updateStatus(`Network changed to: ${chainId}`, 'info');
+                if (chainId !== '0xaa36a7') { // 11155111 in hex
+                    updateStatus('Wrong network! Please connect to Sepolia testnet.', 'error');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
